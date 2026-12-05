@@ -1,0 +1,42 @@
+name: Publish
+
+# Manual only. Publishes the version in package.json to npm through trusted publishing (OIDC, no token),
+# which also attaches the provenance statement. Check one yourself with: npm audit signatures
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "publish" to confirm publishing the current version in package.json to npm'
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    if: github.event.inputs.confirm == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - name: Update npm (trusted publishing + provenance need npm >= 11.5.1)
+        run: npm install -g npm@latest
+
+      - name: Install exactly what the lockfile says, without running install scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Test the scripts and the workflow checks
+        run: |
+          npm run test:scripts
+          npm run check:workflows
+          npm run check:runner-pin
+
+      - name: Publish to npm with provenance
+        run: npm publish --provenance --access public
